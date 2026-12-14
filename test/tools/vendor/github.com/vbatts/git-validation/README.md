@@ -1,18 +1,20 @@
 # git-validation
 
 A way to do validation on git commits.
-[![Build Status](https://travis-ci.org/vbatts/git-validation.svg?branch=master)](https://travis-ci.org/vbatts/git-validation)
+[![Travis Status](https://travis-ci.org/vbatts/git-validation.svg?branch=master)](https://travis-ci.org/vbatts/git-validation)
+[![GithubActions Status](https://github.com/vbatts/git-validation/actions/workflows/go.yml/badge.svg)](https://github.com/vbatts/git-validation/actions/workflows/go.yml)
 
 ## install
 
-```console
-vbatts@valse ~ (master) $ go get -u github.com/vbatts/git-validation
+```shell
+go install github.com/vbatts/git-validation@latest
 ```
 
 ## usage
 
 The flags
-```console
+
+```shell
 vbatts@valse ~/src/vb/git-validation (master *) $ git-validation -h
 Usage of git-validation:
   -D    debug output
@@ -28,7 +30,8 @@ Usage of git-validation:
 ```
 
 The entire default rule set is run by default:
-```console
+
+```shell
 vbatts@valse ~/src/vb/git-validation (master) $ git-validation -list-rules
 "dangling-whitespace" -- checking the presence of dangling whitespaces on line endings
 "DCO" -- makes sure the commits are signed
@@ -37,7 +40,8 @@ vbatts@valse ~/src/vb/git-validation (master) $ git-validation -list-rules
 ```
 
 Or, specify comma-delimited rules to run:
-```console
+
+```shell
 vbatts@valse ~/src/vb/git-validation (master) $ git-validation -run DCO,short-subject
  * b243ca4 "README: adding install and usage" ... PASS
  * d614ccf "*: run tests in a runner" ... PASS
@@ -49,7 +53,8 @@ vbatts@valse ~/src/vb/git-validation (master) $ git-validation -run DCO,short-su
 ```
 
 Verbosity shows each rule's output:
-```console
+
+```shell
 vbatts@valse ~/src/vb/git-validation (master) $ git-validation -v
  * d614ccf "*: run tests in a runner" ... PASS
   - PASS - has a valid DCO
@@ -72,7 +77,8 @@ vbatts@valse ~/src/vb/git-validation (master) $ git-validation -v
 ```
 
 Here's a failure:
-```console
+
+```shell
 vbatts@valse ~/src/vb/git-validation (master) $ git-validation 
  * 49f51a8 "README: adding install and usage" ... FAIL
   - FAIL - does not have a valid DCO
@@ -88,12 +94,59 @@ vbatts@valse ~/src/vb/git-validation (master) $ echo $?
 ```
 
 Excluding paths that are out of the scope of your project:
-```console
+
+```shell
 vbatts@valse ~/src/vb/git-validation (master) $ GIT_CHECK_EXCLUDE="./vendor:./git/testdata" git-validation -q -run dangling-whitespace
 ...
 ```
+
 using the `GIT_CHECK_EXCLUDE` environment variable. Multiple paths should be separated by colon(`:`)
 
+## GitHub Actions
+
+When `GITHUB_ACTIONS=true` and no `-range` is given, `git-validation` picks
+the commits to validate from the event that triggered the workflow
+(`GITHUB_EVENT_NAME` and the payload at `GITHUB_EVENT_PATH`):
+
+| Event | Commits validated |
+|---|---|
+| `pull_request`, `pull_request_target` | `$(git merge-base <base.sha> <head.sha>)..<head.sha>`, i.e. only the commits in the pull request |
+| `merge_group` | `<base_sha>..<head_sha>` |
+| `push` | `<before>..<after>`; nothing is validated when the push creates or deletes a branch, or when `<before>` is not in the clone (e.g. after a force-push) |
+| any other event | `${GITHUB_SHA}..HEAD` |
+
+The history must be available, so check out with `fetch-depth: 0`:
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- run: git-validation -run DCO,short-subject,dangling-whitespace -v
+```
+
+Pass `-no-github` to turn this off, or `-range` to choose the commits yourself.
+
+### Upgrading from v1.2.x and earlier
+
+From v1.2.0 through v1.2.2, the automatic range on GitHub Actions was
+`${GITHUB_SHA}..HEAD`. With the default `actions/checkout`, `HEAD` is
+`GITHUB_SHA` on both `pull_request` and `push` events, so that range is empty:
+**no commits were validated and the check always passed**. After upgrading,
+workflows that rely on the automatic range will validate their commits for
+the first time, and may start failing on commits that were never really
+checked.
+
+Workflows that pass `-range ${GITHUB_SHA}..HEAD` explicitly (a common copy of
+the old behavior) are still validating nothing; drop the `-range` flag to use
+the automatic range instead.
+
+## contributing
+
+When making a change, verify it with:
+
+```shell
+go run mage.go lint vet build test
+```
 
 ## Rules
 
@@ -103,4 +156,3 @@ See [`./rules/`](./rules/).
 Feel free to contribute more.
 
 Otherwise, by using `validate` package API directly, rules can be handed directly to the `validate.Runner`.
-
